@@ -1,0 +1,27 @@
+{
+  "sample_id": "river-workday-1",
+  "script": {"script_id": "river-walk", "units": ["a", "b", "c", "d"]},
+  "editions": [
+    {"edition_id": "original", "title": "滨河口述原发行"},
+    {"edition_id": "corrected", "title": "滨河口述勘误发行"},
+    {"edition_id": "merged", "title": "滨河口述三单元合录"},
+    {"edition_id": "wide-original", "title": "滨河口述后半程合录"},
+    {"edition_id": "work-draft", "title": "编辑校对工作稿"}
+  ],
+  "recordings": [
+    {"recording_id": "old-ab", "duration_ms": 600, "units": ["a", "b"], "source": "采集团原录 A 面"},
+    {"recording_id": "old-c", "duration_ms": 400, "units": ["c"], "source": "采集团原录 B 面上段"},
+    {"recording_id": "old-d", "duration_ms": 300, "units": ["d"], "source": "采集团原录 B 面末段"},
+    {"recording_id": "new-a", "duration_ms": 280, "units": ["a"], "source": "编辑复录 A 单元"},
+    {"recording_id": "new-bc", "duration_ms": 690, "units": ["b", "c"], "source": "编辑复录 B/C 合段"},
+    {"recording_id": "new-d", "duration_ms": 350, "units": ["d"], "source": "校订室 D 单元复录"},
+    {"recording_id": "new-bcd", "duration_ms": 1040, "units": ["b", "c", "d"], "source": "编辑复录 B/C/D 合段"},
+    {"recording_id": "old-cd", "duration_ms": 700, "units": ["c", "d"], "source": "采集团原录 B 面合段"}
+  ],
+  "releases": {
+    "original": ["old-ab", "old-c", "old-d"],
+    "corrected": ["new-a", "new-bc", "new-d"],
+    "merged": ["new-a", "new-bcd"],
+    "wide-original": ["old-ab", "old-cd"]
+  }
+}
