@@ -8,6 +8,9 @@ from edit.proof import ProofService
 from edit.releases import FrozenRelease, ReleaseService
 from play.advance import AdvanceCommand, PlaybackAdvancer
 from play.splice import SpliceCoordinator
+from rendezvous.closing import RendezvousCloser
+from rendezvous.hall import RendezvousHall
+from rendezvous.issuer import RendezvousIssuer
 from review.listening import ListeningReader
 from service.databases import EditorDatabase, PlaybackDatabase, initialize_databases
 from show.close import ShowCloser
@@ -37,14 +40,18 @@ class _PlaybackDesk:
 
 
 class RouteTable:
-    def __init__(self, editor: EditorDatabase, playback: PlaybackDatabase):
+    def __init__(self, editor: EditorDatabase, playback: PlaybackDatabase, policy: str = 'local'):
         self.editor = editor
         self.playback = playback
+        self.policy = policy
         self.loader = ShowLoader(playback, self.read_release)
         self.progress = ShowStatusReader(playback)
-        self.advancer = PlaybackAdvancer(playback)
+        self.rendezvous_hall = RendezvousHall(playback)
+        self.advancer = PlaybackAdvancer(playback, self.rendezvous_hall)
         self.closer = ShowCloser(playback)
+        self.rendezvous_closer = RendezvousCloser(playback)
         self.listening = ListeningReader(playback)
+        self.issuer = RendezvousIssuer(editor, policy)
         self.corrections = CorrectionService(editor, _PlaybackDesk(playback))
 
     def read_release(self, release_id: str) -> FrozenRelease:
@@ -70,6 +77,18 @@ class RouteTable:
         required_fields(body, 'show_id', 'release_id')
         return 201, asdict(self.loader.load(body['show_id'], body['release_id']))
 
+    def rendezvous_issue(self, body: dict) -> tuple[int, dict]:
+        return self.issuer.issue(body)
+
+    def rendezvous_install(self, body: dict) -> tuple[int, dict]:
+        return self.rendezvous_hall.install(body)
+
+    def rendezvous_progress(self, show_id: str) -> tuple[int, dict]:
+        return 200, self.rendezvous_hall.progress(show_id)
+
+    def rendezvous_intake(self, show_id: str, body: dict) -> tuple[int, dict]:
+        return self.rendezvous_hall.intake(show_id, body)
+
     def show_action(self, show_id: str, action: str, body: dict) -> tuple[int, dict]:
         if action == 'play':
             required_fields(body, 'operation_id', 'action')
@@ -77,9 +96,14 @@ class RouteTable:
             return 200, asdict(result)
         if action == 'close':
             required_fields(body)
+            if self.rendezvous_hall.is_rendezvous(show_id):
+                review = self.rendezvous_closer.close(show_id)
+                return 200, {'close_id': review.close_id, 'show_id': review.show_id}
             review = self.closer.close(show_id)
             return 200, {'close_id': review.close_id, 'show_id': review.show_id}
         if action == 'corrections':
+            if self.rendezvous_hall.is_rendezvous(show_id):
+                raise BusinessError(409, 'rendezvous_correction_rejected')
             receipt = self.corrections.submit(show_id, body)
             payload = receipt.to_payload()
             if receipt.status == 'rejected':
@@ -88,8 +112,8 @@ class RouteTable:
         raise BusinessError(404, 'route_not_found')
 
 
-def build_routes(directory: Path) -> RouteTable:
-    return RouteTable(*initialize_databases(directory))
+def build_routes(directory: Path, policy: str = 'local') -> RouteTable:
+    return RouteTable(*initialize_databases(directory), policy=policy)
 
 
 def dispatch_request(routes: RouteTable, method: str, target: str, body: dict) -> tuple[int, dict]:
@@ -105,15 +129,24 @@ def dispatch_request(routes: RouteTable, method: str, target: str, body: dict) -
     }
     if method == 'POST' and len(parts) == 1 and parts[0] in roots:
         return roots[parts[0]](body)
+    if method == 'POST' and len(parts) == 2 and parts[0] == 'rendezvous':
+        if parts[1] == 'issue':
+            return routes.rendezvous_issue(body)
+        if parts[1] == 'install':
+            return routes.rendezvous_install(body)
     if parts[0] == 'shows' and len(parts) >= 2:
         show_id = identifier(parts[1], 'show_id')
         if method == 'GET' and len(parts) == 2:
             return 200, asdict(routes.progress.read(show_id))
+        if method == 'GET' and len(parts) == 3 and parts[2] == 'rendezvous':
+            return routes.rendezvous_progress(show_id)
+        if method == 'POST' and len(parts) == 3 and parts[2] == 'rendezvous':
+            return routes.rendezvous_intake(show_id, body)
         if method == 'POST' and len(parts) == 3:
             return routes.show_action(show_id, parts[2], body)
         if method == 'GET' and len(parts) == 4 and parts[2] == 'corrections':
             receipt = routes.corrections.status(show_id, identifier(parts[3], 'request_id'))
             return 200, receipt.to_payload()
     if method == 'GET' and len(parts) == 2 and parts[0] == 'reviews':
-        return 200, asdict(routes.listening.read(identifier(parts[1], 'close_id')))
+        return 200, routes.listening.read(identifier(parts[1], 'close_id')).to_payload()
     raise BusinessError(404, 'route_not_found')

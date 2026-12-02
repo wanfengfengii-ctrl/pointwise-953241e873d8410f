@@ -74,8 +74,9 @@ def main() -> None:
     parser.add_argument('--host', choices=('127.0.0.1',), default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--sample', action='store_true')
+    parser.add_argument('--policy', choices=('local', 'hall-a'), default='local')
     args = parser.parse_args()
-    routes = build_routes(args.data_dir)
+    routes = build_routes(args.data_dir, policy=args.policy)
     if args.sample:
         result = load_workday_sample(routes.editor)
         print(json.dumps({'sample_id': result.sample_id, 'releases': result.releases}), flush=True)

@@ -24,8 +24,9 @@ class AdvanceResult:
 
 
 class PlaybackAdvancer:
-    def __init__(self, database: PlaybackDatabase):
+    def __init__(self, database: PlaybackDatabase, rendezvous=None):
         self.database = database
+        self.rendezvous = rendezvous
 
     def advance(self, show_id: str, command: AdvanceCommand) -> AdvanceResult:
         operation_id = identifier(command.operation_id, 'operation_id')
@@ -46,6 +47,8 @@ class PlaybackAdvancer:
                 raise BusinessError(409, 'show_closed')
             queue = PlaybackQueue(db)
             if command.action == 'queue':
+                if self.rendezvous is not None:
+                    self.rendezvous.gate_queue(db, show_id)
                 next_item = SpliceCoordinator(db).next_recording(show)
                 if next_item is None:
                     raise BusinessError(409, 'no_recording_to_queue')
@@ -58,9 +61,12 @@ class PlaybackAdvancer:
                 commitment = queue.head(show_id)
                 if commitment is None:
                     raise BusinessError(409, 'nothing_queued')
-                segment = PlayedLedger(db).append(show_id, commitment)
+                played_segment = PlayedLedger(db).append(show_id, commitment)
                 queue.fulfill(show_id, commitment.number)
                 sessions.mark_in_progress(show_id)
+                segment = played_segment
+                if self.rendezvous is not None:
+                    self.rendezvous.mint_completion(db, show_id, played_segment)
             result = AdvanceResult(show_id, operation_id, command.action, asdict(segment))
             db.execute(
                 'INSERT INTO playback_operations VALUES (?, ?, ?, ?)',

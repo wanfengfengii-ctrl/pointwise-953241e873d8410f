@@ -12,6 +12,15 @@ class ClosedReview:
     coverage: tuple[str, ...]
     entries: tuple[dict, ...]
     total_ms: int
+    halls: dict | None = None
+    rendezvous: tuple[dict, ...] | None = None
+
+    def to_payload(self) -> dict:
+        payload = asdict(self)
+        if self.halls is None:
+            payload.pop('halls')
+            payload.pop('rendezvous')
+        return payload
 
 
 class ReviewArchive:
@@ -21,7 +30,7 @@ class ReviewArchive:
     def save(self, review: ClosedReview) -> ClosedReview:
         self.db.execute(
             'INSERT INTO reviews VALUES (?, ?, ?)',
-            (review.close_id, review.show_id, json.dumps(asdict(review), ensure_ascii=False)),
+            (review.close_id, review.show_id, json.dumps(review.to_payload(), ensure_ascii=False)),
         )
         return review
 
@@ -33,4 +42,6 @@ class ReviewArchive:
         return ClosedReview(
             payload['close_id'], payload['show_id'], tuple(payload['coverage']),
             tuple(payload['entries']), payload['total_ms'],
+            payload.get('halls'),
+            None if payload.get('rendezvous') is None else tuple(payload['rendezvous']),
         )

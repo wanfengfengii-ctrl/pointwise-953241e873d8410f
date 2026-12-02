@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS samples (
     sample_id TEXT PRIMARY KEY,
     release_ids TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS rendezvous_issues (
+    show_id TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL,
+    policy TEXT NOT NULL CHECK(policy IN ('local', 'hall-a')),
+    stops TEXT NOT NULL,
+    packet TEXT NOT NULL
+);
 '''
 
 PLAYBACK_SCHEMA = '''
@@ -104,6 +111,31 @@ CREATE TABLE IF NOT EXISTS reviews (
     close_id TEXT PRIMARY KEY,
     show_id TEXT NOT NULL UNIQUE REFERENCES shows(show_id),
     snapshot TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rendezvous_shows (
+    show_id TEXT PRIMARY KEY REFERENCES shows(show_id),
+    hall TEXT NOT NULL CHECK(hall IN ('A', 'B')),
+    policy TEXT NOT NULL CHECK(policy IN ('local', 'hall-a')),
+    stops TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    packet TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rendezvous_pieces (
+    piece_id TEXT NOT NULL,
+    show_id TEXT NOT NULL REFERENCES rendezvous_shows(show_id),
+    kind TEXT NOT NULL CHECK(kind IN ('completion', 'grant')),
+    segment INTEGER NOT NULL CHECK(segment > 0),
+    hall TEXT NOT NULL,
+    envelope TEXT NOT NULL,
+    PRIMARY KEY(show_id, piece_id)
+);
+CREATE TABLE IF NOT EXISTS rendezvous_requests (
+    show_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('accepted', 'pending')),
+    piece_id TEXT,
+    envelope TEXT,
+    PRIMARY KEY(show_id, request_id)
 );
 '''
 
